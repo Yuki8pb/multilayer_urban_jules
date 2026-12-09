@@ -9695,4 +9695,56 @@ DATA metadata(749) / var_metadata(                                             &
 ! Units
     "kg s-1"                                                                   &
   ) /
+!-----------------------------------------------------------------------------
+! Metadata for t_bl   !UTK7
+!-----------------------------------------------------------------------------
+DATA metadata(750)/var_metadata(                                               &
+! String identifier
+    't_bl',                                                                    &
+! Variable type
+    var_type_bl_level,                                                         &
+! Long name
+    "Air temperature in multilayer atmosphere",                                &
+! Units
+    "K"                                                                        &
+  )/
+!-----------------------------------------------------------------------------
+! Metadata for q_bl   !UTK7
+!-----------------------------------------------------------------------------
+DATA metadata(751)/var_metadata(                                               &
+! String identifier
+    'q_bl',                                                                    &
+! Variable type
+    var_type_bl_level,                                                         &
+! Long name
+    "Specific humidity in multilayer atmosphere",                              &
+! Units
+    "kg kg-1"                                                                  &
+  )/
+!-----------------------------------------------------------------------------
+! Metadata for u_bl   !UTK7
+!-----------------------------------------------------------------------------
+DATA metadata(752)/var_metadata(                                               &
+! String identifier
+    'u_bl',                                                                    &
+! Variable type
+    var_type_bl_level,                                                         &
+! Long name
+    "Zonal wind component in multilayer atmosphere",                           &
+! Units
+    "m s-1"                                                                    &
+  )/
+!-----------------------------------------------------------------------------
+! Metadata for v_bl   !UTK7
+!-----------------------------------------------------------------------------
+DATA metadata(753)/var_metadata(                                               &
+! String identifier
+    'v_bl',                                                                    &
+! Variable type
+    var_type_bl_level,                                                         &
+! Long name
+    "Meridional wind component in multilayer atmosphere",                      &
+! Units
+    "m s-1"                                                                    &
+  )/
 #endif

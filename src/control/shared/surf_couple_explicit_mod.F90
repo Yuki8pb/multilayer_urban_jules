@@ -7,13 +7,21 @@
 !
 ! [Met Office Ref SC0237]
 ! *****************************COPYRIGHT****************************************
-
 MODULE surf_couple_explicit_mod
 
 USE jules_gridinit_sf_explicit_mod, ONLY: jules_gridinit_sf_explicit
 USE jules_land_sf_explicit_mod,     ONLY: jules_land_sf_explicit
 USE jules_ssi_sf_explicit_mod,      ONLY: jules_ssi_sf_explicit
 USE jules_griddiag_sf_explicit_mod, ONLY: jules_griddiag_sf_explicit
+USE theta_field_sizes,              ONLY: t_i_length,t_j_length     !UTK7
+USE multilayer_config_mod,          ONLY: z_bl                      !UTK7
+
+USE multilayer_atmosphere_mod,      ONLY: &                         !UTK7
+     atmosphere_allocate,           &
+     atmosphere_initialise,         &
+     atmosphere_update,             &
+     atmosphere_is_allocated,       &
+     atmosphere_is_initialised
 
 USE um_types, ONLY: real_jlslsm
 
@@ -478,6 +486,13 @@ LOGICAL ::                                                                     &
 ! Having a parameter until then should hopefully help the compiler eliminate
 ! dead code
 
+! 2-D height array to pass the multilayer model's first height   !UTK7
+REAL(KIND=real_jlslsm) :: &
+  z_bl1(tdims%i_start:tdims%i_end,tdims%j_start:tdims%j_end)
+
+! Surface pressure at land points for multilayer initialisation  !UTK7
+REAL(KIND=real_jlslsm) :: pstar_land(land_pts)
+
 !Dr Hook variables
 INTEGER(KIND=jpim), PARAMETER :: zhook_in  = 0
 INTEGER(KIND=jpim), PARAMETER :: zhook_out = 1
@@ -491,7 +506,8 @@ IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
 
 SELECT CASE( lsm_id )
 CASE ( jules )
-
+  ! First-level height of the multilayer atmospheric model    !UTK7
+  z_bl1(:,:) = z_bl(1)
   ! Change 2d UM clay to 1d jules clay content for soil respiration
   ! Soil tiling not currently in the UM, so broadcast ij value to all tiles.
   ! Multi-layer clay not currently in UM so set all layers to same value.
@@ -509,13 +525,47 @@ CASE ( jules )
   l_dust_diag = l_dust
 #endif
 
+  !===============================================================
+  ! Initialise multilayer atmospheric model (only once)    !UTK7
+  !===============================================================
+  IF (.NOT. atmosphere_is_initialised) THEN
+     IF (.NOT. atmosphere_is_allocated) THEN
+        CALL atmosphere_allocate(land_pts)
+     END IF
+     !------------------------------------------------------------
+     ! Extract surface pressure at each land point
+     !------------------------------------------------------------
+     DO l = 1, land_pts
+        j = (ainfo%land_index(l)-1)/SIZE(progs%t_bl,1) + 1
+        i = ainfo%land_index(l) - (j-1)*SIZE(progs%t_bl,1)
+
+        pstar_land(l) = forcing%pstar_ij(i,j)
+     END DO
+     !------------------------------------------------------------
+     ! Initialise multilayer atmosphere and populate JULES fields
+     !------------------------------------------------------------
+     CALL atmosphere_initialise( &
+          pstar_land,             &
+          land_pts,               &
+          ainfo%land_index,       &
+          t_i_length,             &
+          t_j_length,             &
+          !SIZE(progs%t_bl,1),     &
+          !SIZE(progs%t_bl,2),     &
+          progs%t_bl,             &
+          progs%q_bl,             &
+          progs%u_bl,             &
+          progs%v_bl)
+  END IF
+
   CALL jules_gridinit_sf_explicit (                                            &
     !IN soil/vegetation/land surface data :
     flandg,                                                                    &
     !IN everything not covered so far :
     forcing%pstar_ij,fluxes%tstar_ij,                                          &
     !IN variables for message passing
-    jules_vars%u_1_p_ij, jules_vars%v_1_p_ij,                                  &
+    !jules_vars%u_1_p_ij, jules_vars%v_1_p_ij,                                  &
+    progs%u_bl(:,:,1), progs%v_bl(:,:,1),                                      &   !UTK7
     jules_vars%u_0_p_ij, jules_vars%v_0_p_ij,                                  &
     ! INOUT
     sf_diag,                                                                   &
@@ -539,6 +589,17 @@ CASE ( jules )
   ! Populate temporary flandg array
   flandg_tmp(:,:) = flandg(pdims%i_start:pdims%i_end,pdims%j_start:pdims%j_end)
 
+!   WRITE(*,*) '===== BEFORE JULES_LAND_SF_EXPLICIT ====='
+!   WRITE(*,*) 'forcing tl_1       = ', forcing%tl_1_ij(1,1)
+!   WRITE(*,*) 'forcing qw_1       = ', forcing%qw_1_ij(1,1)
+! 
+!   WRITE(*,*) 'progs t_bl level 1 = ', progs%t_bl(1,1,1)
+!   WRITE(*,*) 'progs q_bl level 1 = ', progs%q_bl(1,1,1)
+! 
+!   WRITE(*,*) 'progs u_bl level 1 = ', progs%u_bl(1,1,1)
+!   WRITE(*,*) 'progs v_bl level 1 = ', progs%v_bl(1,1,1)
+!   WRITE(*,*) '=========================================='
+
   CALL jules_land_sf_explicit (                                                &
     !IN date- and time-related values
     curr_day_number, curr_time,                                                &
@@ -549,8 +610,10 @@ CASE ( jules )
     !IN  parameters for iterative SISL scheme
     numcycles, cycleno,                                                        &
     !IN parameters required from boundary-layer scheme :
-    bq_1,bt_1,ainfo%z1_uv_ij,z1_uv_top,ainfo%z1_tq_ij,z1_tq_top,               &
-    forcing%qw_1_ij,forcing%tl_1_ij,                                           &
+    !bq_1,bt_1,ainfo%z1_uv_ij,z1_uv_top,ainfo%z1_tq_ij,z1_tq_top,               &
+    !forcing%qw_1_ij,forcing%tl_1_ij,                                           &
+    bq_1,bt_1,z_bl1,z1_uv_top,z_bl1,z1_tq_top,                                 &   !UTK7
+    progs%q_bl(:,:,1),progs%t_bl(:,:,1),                                       &   !UTK7
     !IN soil/vegetation/land surface data :
     ainfo%land_index,nsurft,sm_levels,progs%canopy_surft,psparms%catch_surft,  &
     psparms%catch_snow_surft, psparms%hcon_soilt,jules_vars%ho2r2_orog_gb,     &
@@ -568,7 +631,8 @@ CASE ( jules )
     progs%canht_pft,                                                           &
     photosynth_act_rad, progs%lai_pft,                                         &
     l_mr_physics,progs%t_soil_soilt,progs%tsurf_elev_surft,                    &
-    progs%tstar_surft,jules_vars%z_land_ij,                                    &
+    progs%tstar_surft, progs%t_bl, progs%q_bl, progs%u_bl, progs%v_bl,         &   !UTK7
+    jules_vars%z_land_ij,                                                      &
     psparms%albsoil_soilt,                                                     &
     psparms%cosz_ij,                                                           &
     l_aero_classic,l_dust,l_dust_diag,psparms%clay_soilt,chemvars%o3_gb,       &
@@ -664,6 +728,28 @@ CASE ( jules )
     wtrac_jls%fqw_1, wtrac_jls%fqw_surft, wtrac_jls%fqw_evapsrce,              &
     wtrac_jls%smc_soilt                                                        &
     )
+
+  !-----------------------------------------------------------------------
+  ! Update prognostic atmospheric boundary-layer column      !UTK7
+  !-----------------------------------------------------------------------
+  CALL atmosphere_update( &
+       land_pts,                  &
+       nsurft,                    &
+       surft_pts,                 &
+       ainfo%surft_index,         &
+       fluxes%ftl_surft,          &
+       fluxes%fqw_surft,          &
+       sf_diag%tau_surft,         &
+       tile_frac,                 &
+       ainfo%land_index,          &
+       t_i_length,                &
+       t_j_length,                &
+       !SIZE(progs%t_bl,1),        &
+       !SIZE(progs%t_bl,2),        &
+       progs%t_bl,                &
+       progs%q_bl,                &
+       progs%u_bl,                &
+       progs%v_bl)
 
   CALL jules_ssi_sf_explicit (                                                 &
     !IN values defining field dimensions and subset to be processed :

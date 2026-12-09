@@ -2213,7 +2213,27 @@ CASE ( 't_soil' )
 CASE ( 't_soil_soilt' )
   cube_land = cube_from_array(progs%t_soil_soilt)
   cube = map_from_land(cube_land)
-
+!UTK7
+CASE ( 't_bl' )
+  ! WRITE(*,*) ">>> Extracting variable: t_bl"
+  ! WRITE(*,*) "    Shape =", SHAPE(progs%t_bl)
+  cube = cube_from_array(progs%t_bl)
+!UTK7
+CASE ( 'q_bl' )
+  ! WRITE(*,*) ">>> Extracting variable: q_bl"
+  ! WRITE(*,*) "    Shape =", SHAPE(progs%q_bl)
+  cube = cube_from_array(progs%q_bl)
+!UTK7
+CASE ( 'u_bl' )
+  ! WRITE(*,*) ">>> Extracting variable: u_bl"
+  ! WRITE(*,*) "    Shape =", SHAPE(progs%u_bl)
+  cube = cube_from_array(progs%u_bl)
+!UTK7
+CASE ( 'v_bl' )
+  ! WRITE(*,*) ">>> Extracting variable: v_bl"
+  ! WRITE(*,*) "    Shape =", SHAPE(progs%v_bl)
+  cube = cube_from_array(progs%v_bl)
+  
 CASE ( 'tsoil_deep' )
   cube_land = cube_from_array(progs%tsoil_deep_gb(:,1:ns_deep))
   cube = map_from_land(cube_land)

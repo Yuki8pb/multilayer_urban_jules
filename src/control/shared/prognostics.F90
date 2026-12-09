@@ -9,6 +9,7 @@
 MODULE prognostics
 
 USE um_types, ONLY: real_jlslsm
+USE nlsizes_namelist_mod, ONLY : bl_levels     !UTK7
 
 IMPLICIT NONE
 
@@ -110,6 +111,14 @@ TYPE :: progs_data_type
     ! Surface/canopy water for snow-free land tiles (kg/m2)
   REAL(KIND=real_jlslsm), ALLOCATABLE :: canopy_gb(:)
     ! Gridbox canopy water content (kg/m2)
+  REAL(KIND=real_jlslsm), ALLOCATABLE :: t_bl(:,:,:)     !UTK7
+    ! Prognostic multilayer air temperature (K)
+  REAL(KIND=real_jlslsm), ALLOCATABLE :: q_bl(:,:,:)     !UTK7
+    ! Prognostic multilayer specific humidity (kg kg-1)
+  REAL(KIND=real_jlslsm), ALLOCATABLE :: u_bl(:,:,:)     !UTK7
+    ! Prognostic multilayer zonal wind component (m s-1)
+  REAL(KIND=real_jlslsm), ALLOCATABLE :: v_bl(:,:,:)     !UTK7
+    ! Prognostic multilayer meridional wind component (m s-1)  
   REAL(KIND=real_jlslsm), ALLOCATABLE :: cs_pool_soilt(:,:,:,:)
     ! Soil carbon (kg C/m2)
     ! If dim_cs1=1, there is a single soil C pool per layer.
@@ -227,6 +236,10 @@ TYPE :: progs_type
   REAL(KIND=real_jlslsm), POINTER :: canht_pft(:,:)
   REAL(KIND=real_jlslsm), POINTER :: canopy_surft(:,:)
   REAL(KIND=real_jlslsm), POINTER :: canopy_gb(:)
+  REAL(KIND=real_jlslsm), POINTER :: t_bl(:,:,:)        !UTK7
+  REAL(KIND=real_jlslsm), POINTER :: q_bl(:,:,:)        !UTK7
+  REAL(KIND=real_jlslsm), POINTER :: u_bl(:,:,:)        !UTK7
+  REAL(KIND=real_jlslsm), POINTER :: v_bl(:,:,:)        !UTK7
   REAL(KIND=real_jlslsm), POINTER :: cs_pool_soilt(:,:,:,:)
   REAL(KIND=real_jlslsm), POINTER :: frac_c_label_pool_soilt(:,:,:,:)
   REAL(KIND=real_jlslsm), POINTER :: di_ncat_sicat(:,:,:)
@@ -461,6 +474,10 @@ ALLOCATE(progs_data%soot_ij(t_i_length,t_j_length))
 ALLOCATE(progs_data%tstar_surft(land_pts,nsurft))
 ALLOCATE(progs_data%canopy_surft(land_pts,nsurft))
 ALLOCATE(progs_data%canopy_gb(land_pts))
+ALLOCATE(progs_data%t_bl(t_i_length, t_j_length, bl_levels))   !UTK7
+ALLOCATE(progs_data%q_bl(t_i_length, t_j_length, bl_levels))   !UTK7
+ALLOCATE(progs_data%u_bl(t_i_length, t_j_length, bl_levels))   !UTK7
+ALLOCATE(progs_data%v_bl(t_i_length, t_j_length, bl_levels))   !UTK7
 ALLOCATE(progs_data%ti_sicat(t_i_length,t_j_length,nice))
 ALLOCATE(progs_data%z0msea_ij(t_i_length,t_j_length))
 ALLOCATE(progs_data%z0m_sice_fmd(t_i_length,t_j_length))
@@ -485,6 +502,10 @@ progs_data%soot_ij(:,:)               = 0.0
 progs_data%tstar_surft(:,:)           = 0.0
 progs_data%canopy_surft(:,:)          = 0.0
 progs_data%canopy_gb(:)               = 0.0
+progs_data%t_bl(:,:,:)                = 0.0         !UTK7
+progs_data%q_bl(:,:,:)                = 0.0         !UTK7
+progs_data%u_bl(:,:,:)                = 0.0         !UTK7
+progs_data%v_bl(:,:,:)                = 0.0         !UTK7
 progs_data%ti_sicat(:,:,:)            = 0.0
 progs_data%z0msea_ij(:,:)             = 0.0
 progs_data%z0m_sice_fmd(:,:)          = 0.0
@@ -588,6 +609,10 @@ DEALLOCATE(progs_data%soot_ij)
 DEALLOCATE(progs_data%tstar_surft)
 DEALLOCATE(progs_data%canopy_surft)
 DEALLOCATE(progs_data%canopy_gb)
+DEALLOCATE(progs_data%t_bl)        !UTK7
+DEALLOCATE(progs_data%q_bl)        !UTK7
+DEALLOCATE(progs_data%u_bl)        !UTK7
+DEALLOCATE(progs_data%v_bl)        !UTK7
 DEALLOCATE(progs_data%ti_sicat)
 DEALLOCATE(progs_data%z0msea_ij)
 DEALLOCATE(progs_data%z0m_sice_fmd)
@@ -673,6 +698,10 @@ progs%soot_ij => progs_data%soot_ij
 progs%tstar_surft => progs_data%tstar_surft
 progs%canopy_surft => progs_data%canopy_surft
 progs%canopy_gb => progs_data%canopy_gb
+progs%t_bl => progs_data%t_bl   !UTK7
+progs%q_bl => progs_data%q_bl   !UTK7
+progs%u_bl => progs_data%u_bl   !UTK7
+progs%v_bl => progs_data%v_bl   !UTK7
 progs%ti_sicat => progs_data%ti_sicat
 progs%z0msea_ij => progs_data%z0msea_ij
 progs%z0m_sice_fmd => progs_data%z0m_sice_fmd
@@ -763,6 +792,10 @@ NULLIFY(progs%soot_ij)
 NULLIFY(progs%tstar_surft)
 NULLIFY(progs%canopy_surft)
 NULLIFY(progs%canopy_gb)
+NULLIFY(progs%t_bl)   !UTK7
+NULLIFY(progs%q_bl)   !UTK7
+NULLIFY(progs%u_bl)   !UTK7
+NULLIFY(progs%v_bl)   !UTK7
 NULLIFY(progs%ti_sicat)
 NULLIFY(progs%z0msea_ij)
 NULLIFY(progs%z0m_sice_fmd)

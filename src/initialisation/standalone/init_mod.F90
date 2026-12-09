@@ -174,6 +174,9 @@ USE jules_wtrac_type_mod,         ONLY: jls_wtrac_type,                        &
                                         jls_wtrac_data_type,                   &
                                         wtrac_jls_assoc
 
+USE init_multilayer_mod,          ONLY : init_multilayer      !UTK7
+USE nlsizes_namelist_mod,         ONLY : bl_levels
+                                                                
 IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
@@ -335,6 +338,9 @@ CALL init_grid(nml_dir, crop_vars_data,psparms_data,top_pdm_data,              &
                chemvars_data, water_resources_data,                            &
                wtrac_jls_data                                                  &
                )
+
+! Initialise multilayer atmosphere options                 !UTK7
+CALL init_multilayer(nml_dir, bl_levels)
 
 !Associate the data and pointer types
 CALL crop_vars_assoc(crop_vars, crop_vars_data)

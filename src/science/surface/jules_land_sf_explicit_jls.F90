@@ -6,6 +6,7 @@
 MODULE jules_land_sf_explicit_mod
 
 USE um_types, ONLY: real_jlslsm
+USE nlsizes_namelist_mod, ONLY : bl_levels          !UTK7
 
 IMPLICIT NONE
 
@@ -49,7 +50,8 @@ SUBROUTINE jules_land_sf_explicit (                                            &
  co2_mmr,co2_3d,l_co2_interactive,l_phenol,                                    &
  asteps_since_triffid,cs_pool_soilt,veg_state,frac,canht_pft,                  &
  photosynth_act_rad,lai_pft,                                                   &
- l_mr_physics,t_soil_soilt,tsurf_elev_surft,tstar_surft,z_land,                &
+ l_mr_physics,t_soil_soilt,tsurf_elev_surft,tstar_surft,                       &
+ t_bl,q_bl,u_bl,v_bl,z_land,                                                   &    !UTK7
  albsoil_soilt,cos_zenith_angle,l_aero_classic,l_dust,l_dust_diag,             &
  clay_soilt,o3,l_emis_surft_set,latitude,longitude,                            &
 ! INOUT diagnostics
@@ -135,6 +137,7 @@ USE can_drag_mod,               ONLY: can_drag_z0, can_drag_phi_m_h
 USE csigma,                     ONLY: sbcon
 USE dust_param,                 ONLY: z0_soil
 USE elevate_mod,                ONLY: elevate
+USE simple_ri_surface_mod,      ONLY: simple_ri_surface_point     !UTK7
 USE fcdch_mod,                  ONLY: fcdch
 USE gen_anthrop_heat_mod,       ONLY: generate_anthropogenic_heat
 USE heat_con_mod,               ONLY: heat_con
@@ -224,6 +227,14 @@ USE errormessagelength_mod, ONLY: errormessagelength
 
 USE parkind1, ONLY: jprb, jpim
 USE yomhook, ONLY: lhook, dr_hook
+
+USE multilayer_atmosphere_mod, ONLY : &           !UTK7
+     atmosphere_allocate,         &
+     atmosphere_initialise,       &
+     atmosphere_update,           &
+     atmosphere_deallocate,       &
+     atmosphere_is_allocated,     &
+     atmosphere_is_initialised
 
 IMPLICIT NONE
 !-----------------------------------------------------------------------
@@ -797,6 +808,20 @@ REAL(KIND=real_jlslsm), INTENT(OUT) :: smc_soilt_wtrac(land_pts,nsoilt,        &
                              !     soil profile (kg/m2).
 
 !-----------------------------------------------------------------------
+! Multilayer atmospheric prognostic variables                      !UTK7
+!-----------------------------------------------------------------------
+REAL(KIND=real_jlslsm), INTENT(INOUT) :: t_bl(t_i_length, t_j_length, bl_levels)
+                             ! INOUT Multilayer atmospheric temperature (K)
+REAL(KIND=real_jlslsm), INTENT(INOUT) :: q_bl(t_i_length, t_j_length, bl_levels)
+                             ! INOUT Multilayer atmospheric specific humidity (kg kg-1)
+
+REAL(KIND=real_jlslsm), INTENT(INOUT) :: u_bl(t_i_length, t_j_length, bl_levels)
+                             ! INOUT Multilayer atmospheric zonal wind component (m s-1)
+
+REAL(KIND=real_jlslsm), INTENT(INOUT) :: v_bl(t_i_length, t_j_length, bl_levels)
+                             ! INOUT Multilayer atmospheric meridional wind component (m s-1)
+
+!-----------------------------------------------------------------------
 ! LOCAL variables
 !-----------------------------------------------------------------------
 !  Workspace :-
@@ -996,6 +1021,41 @@ REAL(KIND=real_jlslsm) ::                                                      &
   tsoil_mean_soil(land_pts)
 
 
+! Diagnostics for simple_ri_surface_point Richardson-number surface exchange routine   !UTK7
+REAL(KIND=real_jlslsm) :: km_ri(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: kh_ri(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: ri_ri(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: h_ri(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: le_ri(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: cd_ri(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: ch_ri(land_pts,nsurft)
+
+! To store original FCDCH exchange coefficients   !UTK7
+REAL(KIND=real_jlslsm) :: cd_fcdch_old(land_pts,nsurft)
+REAL(KIND=real_jlslsm) :: ch_fcdch_old(land_pts,nsurft)
+
+
+! Arrays to be used in the atmosphere_initialize subroutine    !UTK7
+REAL(KIND=real_jlslsm) :: z1_land(land_pts)
+REAL(KIND=real_jlslsm) :: t_air_land(land_pts)
+REAL(KIND=real_jlslsm) :: q_air_land(land_pts)
+REAL(KIND=real_jlslsm) :: p_air_land(land_pts)
+REAL(KIND=real_jlslsm) :: u_init_land(land_pts)
+REAL(KIND=real_jlslsm) :: v_init_land(land_pts)
+
+
+! Variables to estimate pressure at level z1 (10m)    !UTK7
+REAL(KIND=real_jlslsm) :: p_air_z1(land_pts)
+REAL(KIND=real_jlslsm) :: t_surf_mean
+REAL(KIND=real_jlslsm) :: t_mean = 0.0_real_jlslsm
+REAL(KIND=real_jlslsm) :: tv_mean = 0.0_real_jlslsm
+
+
+! Diagnostic Timestep counter to print the statments  !UTK7
+INTEGER :: sf_explicit_ntimestep = 0
+LOGICAL :: do_sf_diagnostics = .FALSE.
+
+
 !  Local scalars :-
 
 INTEGER ::                                                                     &
@@ -1062,6 +1122,23 @@ REAL(KIND=jprb)               :: zhook_handle
 CHARACTER(LEN=*), PARAMETER :: RoutineName='JULES_LAND_SF_EXPLICIT'
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
+
+!-----------------------------------------------------------------------
+! Atmosphere timestep counter and diagnostic control
+!-----------------------------------------------------------------------
+!-----------------------------------------------------------------------
+! Update diagnostic timestep counter                   ! UTK7
+! Model timestep = 10 s
+! Print diagnostics every 6 steps = 1 min
+!-----------------------------------------------------------------------
+sf_explicit_ntimestep = sf_explicit_ntimestep + 1
+do_sf_diagnostics = MOD(sf_explicit_ntimestep,1) == 0
+
+
+!IF (do_sf_diagnostics) THEN
+!   WRITE(*,*) 'SF DIAGNOSTIC COUNTER = ', sf_explicit_ntimestep
+!   WRITE(*,*) 'do_sf_diagnostics = ', do_sf_diagnostics
+!END IF
 
 !-----------------------------------------------------------------------
 !  0. Initialisations
@@ -2541,6 +2618,205 @@ IF (l_aero_classic) THEN
       )
   END DO
 END IF
+
+
+!-----------------------------------------------------------------------
+!  3.6a Override operational CD/CH using simple RI scheme  !UTK7
+!-----------------------------------------------------------------------
+!
+! This section is intentionally placed AFTER Section 3.6 so that:
+!
+!   1. All FCDCH calls are completed.
+!   2. CLASSIC aerosol recalculations are completed.
+!   3. Vegetation drag/orographic adjustments are completed.
+!
+! The RI scheme therefore provides the FINAL operational values of:
+!
+!   cd_surft
+!   ch_surft
+!   cd_std
+!
+! While preserving the rest of the JULES infrastructure:
+! So, it will still use following:
+! MOST-derived friction velocity
+! MOST-derived Obukhov iteration
+! MOST-derived stability infrastructure
+!
+!-----------------------------------------------------------------------
+
+IF (do_sf_diagnostics) THEN
+  WRITE(*,*) ' '
+  WRITE(*,*) '=============================================================='
+  WRITE(*,*) 'STEP 3.6a: Replacing operational CD/CH using RI scheme'
+  WRITE(*,*) '=============================================================='
+END IF
+
+DO n = 1, nsurft
+  IF (do_sf_diagnostics) THEN
+    WRITE(*,*) ' '
+    WRITE(*,*) '--------------------------------------------------------------'
+    WRITE(*,*) 'RI OVERRIDE: Processing tile n = ', n
+    WRITE(*,*) 'Number of tile points = ', surft_pts(n)
+    WRITE(*,*) '--------------------------------------------------------------'
+  END IF
+
+  !---------------------------------------------------------------
+  ! Use the same effective roughness length treatment as FCDCH
+  !---------------------------------------------------------------
+  IF (l_vegdrag_surft(n)) THEN
+    z0m_eff_surft(:,n) = z0m_surft(:,n)
+  ELSE
+    z0m_eff_surft(:,n) = z0m_surft(:,n)
+  END IF
+
+  ! Skip empty tiles
+  IF (surft_pts(n) <= 0) THEN
+    !WRITE(*,*) 'Tile has zero points. Skipping.'
+    CYCLE
+  END IF
+
+  !---------------------------------------------------------------
+  ! Loop over tile points
+  !---------------------------------------------------------------
+  DO k = 1, surft_pts(n)
+
+    l = surft_index(k,n)
+
+    !-------------------------------------------------------------
+    ! Convert land index to atmospheric i,j indices
+    !-------------------------------------------------------------
+    j = (land_index(l) - 1) / t_i_length + 1
+    i = land_index(l) - (j - 1) * t_i_length
+
+    !-------------------------------------------------------------
+    ! Estimate pressure at first T/Q level
+    ! z1_tq (10m) is the height of the first atmospheric T/Q level
+    !-------------------------------------------------------------
+    t_mean = 0.5_real_jlslsm * (tstar_surft(l,n) + t_elev(l,n))
+
+    tv_mean = t_mean * &
+          (1.0_real_jlslsm + 0.61_real_jlslsm*qw_1(i,j))
+
+    p_air_z1(l) = pstar(i,j) * EXP(-9.81_real_jlslsm * z1_tq(i,j) / &
+         (287.05_real_jlslsm * tv_mean))
+
+    !-------------------------------------------------------------
+    ! Compute RI-based exchange coefficients
+    !-------------------------------------------------------------
+    CALL simple_ri_surface_point( &
+         t_elev(l,n),            & ! Air temperature at lowest level (K)
+         tstar_surft(l,n),       & ! Surface temperature (K)
+         qw_1(i,j),              & ! Specific humidity (kg kg-1)
+         qstar_surft(l,n),       & ! Surface specific humidity (kg kg-1)
+         z1_tq(i,j),             & ! Height of first T/Q level (m)
+         p_air_z1(l),            & ! Air pressure at lowest level (Pa)
+         pstar(i,j),             & ! Surface pressure (Pa)
+
+         !--------------------------------------------------------
+         ! Use effective roughness length from FCDCH treatment
+         !--------------------------------------------------------
+         z0m_eff_surft(l,n),     & ! Effective roughness length momentum (m)
+         z0h_surft(l,n),         & ! Roughness length heat/moisture (m)
+
+         vshr_land(l,1),         & ! Wind-speed difference (m s-1)
+
+         !--------------------------------------------------------
+         ! Diagnostic outputs from RI scheme
+         !--------------------------------------------------------
+         km_ri(l,n),             & ! Momentum diffusivity (m2 s-1)
+         kh_ri(l,n),             & ! Heat diffusivity (m2 s-1)
+         cd_ri(l,n),             & ! RI-based drag coefficient
+         ch_ri(l,n),             & ! RI-based heat transfer coefficient
+         ri_ri(l,n),             & ! Bulk Richardson number
+         h_ri(l,n),              & ! Sensible heat flux (W m-2) [DIAGNOSTIC]
+         le_ri(l,n) )              ! Latent heat flux (W m-2) [DIAGNOSTIC]
+
+    !-------------------------------------------------------------
+    ! Store original FCDCH values for diagnostics
+    !-------------------------------------------------------------
+    cd_fcdch_old(l,n) = cd_surft(l,n)
+
+    ch_fcdch_old(l,n) = ch_surft(l,n)
+
+    !-------------------------------------------------------------
+    ! Replace operational coefficients with RI-based values
+    !-------------------------------------------------------------
+    cd_surft(l,n) = cd_ri(l,n)
+
+    ch_surft(l,n) = ch_ri(l,n)
+
+    cd_std(l,n) = cd_ri(l,n)
+
+    !-------------------------------------------------------------
+    ! Diagnostic printing
+    !-------------------------------------------------------------
+    IF (do_sf_diagnostics) THEN
+      WRITE(*,*) ' '
+      WRITE(*,*) 'RI OVERRIDE: tile=', n, &
+                 ' point=', k, &
+                 ' land_index=', l
+
+      WRITE(*,'(A,F12.6)') &
+           ' Height of first model layer z1_tq = ', z1_tq(i,j)
+
+      WRITE(*,'(A,F12.6)') &
+           ' Effective roughness length for momentum (m)= ', &
+           z0m_eff_surft(l,n)
+
+      WRITE(*,'(A,F12.6)') &
+           ' Roughness length for heat/moisture (m)= ', &
+           z0h_surft(l,n)
+
+      WRITE(*,'(A,F12.6)') &
+           ' Wind-speed difference (m s-1)= ', vshr_land(l,1)
+
+      WRITE(*,'(A,F12.6)') &
+           ' Surface temperature (K)= ', tstar_surft(l,n)
+
+      WRITE(*,'(A,F12.6)') &
+           ' Air temperature at lowest model level (K)= ', &
+           t_elev(l,n)
+
+      WRITE(*,'(A,1PE12.4,A,1PE12.4)') &
+           ' CD (OLD FCDCH, NEW RI) = ', &
+           cd_fcdch_old(l,n), ', ', cd_surft(l,n)
+
+      WRITE(*,'(A,1PE12.4,A,1PE12.4)') &
+           ' CH (OLD FCDCH, NEW RI) = ', &
+           ch_fcdch_old(l,n), ', ', ch_surft(l,n)
+
+      WRITE(*,'(A,1PE12.4)') &
+           ' Ri            = ', ri_ri(l,n)
+
+      WRITE(*,'(A,1PE12.4)') &
+           ' Km (m2/s)     = ', km_ri(l,n)
+
+      WRITE(*,'(A,1PE12.4)') &
+           ' Kh (m2/s)     = ', kh_ri(l,n)
+
+      WRITE(*,'(A,1PE12.4)') &
+           ' H_ri (W/m2)   = ', h_ri(l,n)
+
+      WRITE(*,'(A,1PE12.4)') &
+           ' LE_ri (W/m2)  = ', le_ri(l,n)
+    END IF
+  END DO
+
+  IF (do_sf_diagnostics) THEN
+    WRITE(*,*) 'Completed RI override for tile n = ', n
+  END IF
+END DO
+
+
+IF (do_sf_diagnostics) THEN
+  WRITE(*,*) ' '
+  WRITE(*,*) 'Operational CD/CH replacement using RI scheme completed.'
+  WRITE(*,*) '=============================================================='
+  WRITE(*,*) 'END OF SECTION 3.6a'
+  WRITE(*,*) '=============================================================='
+  WRITE(*,*) ' '
+END IF
+
 
 !-----------------------------------------------------------------------
 ! Calculate gridbox-means of transfer coefficients.

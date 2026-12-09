@@ -1636,6 +1636,93 @@ CASE ( 't_soil_soilt' )
     progs%t_soil_soilt(:,:,:) = const_val
   END IF
 
+!-----------------------------------------------------------------------
+! Multilayer atmosphere variables  !UTK7
+!-----------------------------------------------------------------------
+CASE ( 't_bl' )
+  ! WRITE(*,*)
+  ! WRITE(*,*) '=========================================='
+  ! WRITE(*,*) '>>> Populating variable: t_bl'
+  ! WRITE(*,*) '=========================================='
+  IF (PRESENT(cube)) THEN
+     ! WRITE(*,*) 'Source = cube'
+     ! WRITE(*,*) 'Cube shape = ', cube%shape
+     CALL cube_get_data(cube, progs%t_bl)
+     ! WRITE(*,*) 'After cube read: progs%t_bl(1,1,1) = ', &
+     !              progs%t_bl(1,1,1)
+  ELSE IF (PRESENT(const_val)) THEN
+     ! WRITE(*,*) 'Source = const_val'
+     ! WRITE(*,*) 'const_val = ', const_val
+     progs%t_bl(:,:,:) = const_val
+     ! WRITE(*,*) 'After assignment: progs%t_bl(1,1,1) = ', &
+     !              progs%t_bl(1,1,1)
+  ELSE
+     ! WRITE(*,*) 'ERROR: Neither cube nor const_val present!'
+  END IF
+
+CASE ( 'q_bl' )
+  ! WRITE(*,*)
+  ! WRITE(*,*) '=========================================='
+  ! WRITE(*,*) '>>> Populating variable: q_bl'
+  ! WRITE(*,*) '=========================================='
+  IF (PRESENT(cube)) THEN
+     ! WRITE(*,*) 'Source = cube'
+     ! WRITE(*,*) 'Cube shape = ', cube%shape
+     CALL cube_get_data(cube, progs%q_bl)
+     ! WRITE(*,*) 'After cube read: progs%q_bl(1,1,1) = ', &
+     !              progs%q_bl(1,1,1)
+  ELSE IF (PRESENT(const_val)) THEN
+     ! WRITE(*,*) 'Source = const_val'
+     ! WRITE(*,*) 'const_val = ', const_val
+     progs%q_bl(:,:,:) = const_val
+     ! WRITE(*,*) 'After assignment: progs%q_bl(1,1,1) = ', &
+     !              progs%q_bl(1,1,1)
+  ELSE
+     ! WRITE(*,*) 'ERROR: Neither cube nor const_val present!'
+  END IF
+
+CASE ( 'u_bl' )
+  ! WRITE(*,*)
+  ! WRITE(*,*) '=========================================='
+  ! WRITE(*,*) '>>> Populating variable: u_bl'
+  ! WRITE(*,*) '=========================================='
+  IF (PRESENT(cube)) THEN
+     ! WRITE(*,*) 'Source = cube'
+     ! WRITE(*,*) 'Cube shape = ', cube%shape
+     CALL cube_get_data(cube, progs%u_bl)
+     ! WRITE(*,*) 'After cube read: progs%u_bl(1,1,1) = ', &
+     !              progs%u_bl(1,1,1)
+  ELSE IF (PRESENT(const_val)) THEN
+     ! WRITE(*,*) 'Source = const_val'
+     ! WRITE(*,*) 'const_val = ', const_val
+     progs%u_bl(:,:,:) = const_val
+     ! WRITE(*,*) 'After assignment: progs%u_bl(1,1,1) = ', &
+     !              progs%u_bl(1,1,1)
+  ELSE
+     ! WRITE(*,*) 'ERROR: Neither cube nor const_val present!'
+  END IF
+
+CASE ( 'v_bl' )
+  ! WRITE(*,*)
+  ! WRITE(*,*) '=========================================='
+  ! WRITE(*,*) '>>> Populating variable: v_bl'
+  ! WRITE(*,*) '=========================================='
+  IF (PRESENT(cube)) THEN
+     ! WRITE(*,*) 'Source = cube'
+     ! WRITE(*,*) 'Cube shape = ', cube%shape
+     CALL cube_get_data(cube, progs%v_bl)
+     ! WRITE(*,*) 'After cube read: progs%v_bl(1,1,1) = ', &
+     !              progs%v_bl(1,1,1)
+  ELSE IF (PRESENT(const_val)) THEN
+     ! WRITE(*,*) 'Source = const_val'
+     ! WRITE(*,*) 'const_val = ', const_val
+     progs%v_bl(:,:,:) = const_val
+     ! WRITE(*,*) 'After assignment: progs%v_bl(1,1,1) = ', &
+     !              progs%v_bl(1,1,1)
+  ELSE
+     ! WRITE(*,*) 'ERROR: Neither cube nor const_val present!'
+  END IF
+  
 CASE ( 'tsoil_deep' )
   IF ( PRESENT(cube) ) THEN
     cube_land = map_to_land(cube)
