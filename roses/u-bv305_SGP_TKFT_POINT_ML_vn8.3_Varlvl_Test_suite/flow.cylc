@@ -1,0 +1,66 @@
+#!jinja2
+[scheduler]
+    UTC mode = True
+
+[scheduling]
+    [[graph]]
+        R1 = """
+              {% for expt in EXPERIMENTS %}
+                  fcm_make =>\
+                  jules_{{expt}} =>\
+                  housekeep 
+              {% endfor %}       
+        """
+
+[runtime]
+    [[root]]
+        script = rose task-run --verbose
+        [[[events]]]
+            mail events = submission failed, submission timeout, failed, execution timeout
+
+    [[SPICE]]
+        pre-script = """
+            module purge
+            module load PrgEnv-gnu
+            module load cray-netcdf cray-hdf5
+            module load ccrs_common
+            module load ccrs_python/3.12.12-cylc8
+            module load ccrs_fcm
+            module list 2>&1
+            """
+
+    [[fcm_make]]
+        inherit = None, SPICE
+        execution time limit = PT20M
+        [[[environment]]]
+            JULES_PATH       = {{ JULES_PATH }}
+            JULES_REVISION   = {{ JULES_REVISION }}
+            JULES_PATH_META  = {{ JULES_PATH }}/rose-meta/
+            ROSE_TASK_N_JOBS = 1
+
+{% for expt in EXPERIMENTS %}
+    [[jules_{{expt}}]]
+        inherit = None, SPICE
+        script = "mkdir -p output ; mkdir -p {{ JULES_OUT_DIR }}/{{expt}} ; \
+                  rose task-run  --app-key=jules --opt-conf-key={{expt}}"
+        execution time limit = {{ WALLTIME }}
+        [[[environment]]]
+            JULES_PATH      = {{ JULES_PATH }}
+            JULES_REVISION  = {{ JULES_REVISION }}
+            JULES_PATH_META = {{ JULES_PATH }}/rose-meta/
+            JULES_OUT_DIR   = {{ JULES_OUT_DIR }}
+            EXPT_ID         = {{ expt }}
+            MPI_NUM_TASKS   = {{ MPI_NUM_TASKS }}
+            OMP_NUM_THREADS = {{ OMP_NUM_THREADS }}
+            NPROC           = {{ MPI_NUM_TASKS }}
+        [[[directives]]]
+            # MPI_NUM_TASKS * OMP_NUM_THREADS
+            --ntasks={{ OMP_NUM_THREADS * MPI_NUM_TASKS}}
+
+{% endfor %} 
+
+        
+    [[housekeep]]
+        inherit = None, SPICE
+        script = "echo 'FINSHED'"
+        [[[environment]]]
