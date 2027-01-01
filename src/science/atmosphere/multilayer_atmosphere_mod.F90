@@ -1740,10 +1740,12 @@ IF (ALLOCATED(v_bl))      DEALLOCATE(v_bl)
 !-----------------------------------------------------------------------
 ! Deallocate diagnostic atmospheric variables
 !-----------------------------------------------------------------------
-IF (ALLOCATED(theta_bl))  DEALLOCATE(theta_bl)
-IF (ALLOCATED(rho_bl))    DEALLOCATE(rho_bl)
-IF (ALLOCATED(p_bl))      DEALLOCATE(p_bl)
-IF (ALLOCATED(p_bl_z1))   DEALLOCATE(p_bl_z1)
+IF (ALLOCATED(theta_bl))    DEALLOCATE(theta_bl)
+IF (ALLOCATED(tv_bl))       DEALLOCATE(tv_bl)
+IF (ALLOCATED(theta_s_bl))  DEALLOCATE(theta_s_bl)
+IF (ALLOCATED(rho_bl))      DEALLOCATE(rho_bl)
+IF (ALLOCATED(p_bl))        DEALLOCATE(p_bl)
+IF (ALLOCATED(p_bl_z1))     DEALLOCATE(p_bl_z1)
 
 !-----------------------------------------------------------------------
 ! Deallocate blending-height variables
